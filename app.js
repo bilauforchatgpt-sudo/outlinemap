@@ -13,7 +13,7 @@ function toXML(p) {
   set(root, { id: p.id, nev: p.name, letrehozva: new Date(p.created).toISOString() });
   for (const g of p.games) {
     const G_ = root.appendChild(doc.createTextNode("\n  ")) && root.appendChild(doc.createElement("jatek"));
-    set(G_, { id: g.id, idopont: new Date(g.date).toISOString(), mod: g.mode, terulet: g.regions.join(","), allam: g.states.join(","),
+    set(G_, { id: g.id, idopont: new Date(g.date).toISOString(), mod: g.mode, parbaj: g.duel, terulet: g.regions.join(","), allam: g.states.join(","),
       nehezseg: g.mode === "city" ? g.diff : undefined, pontozas: g.v, pont: g.score, kerdesszam: g.total });
     for (const i of g.items) {
       G_.appendChild(doc.createTextNode("\n    "));
@@ -32,7 +32,7 @@ function fromXML(text) {
   const p = { id: a(root, "id"), name: a(root, "nev"), created: Date.parse(a(root, "letrehozva")) || Date.now(), games: [] };
   if (!/^[a-z0-9]+$/.test(p.id) || !p.name) throw new Error("jatekos");
   for (const el of root.getElementsByTagName("jatek")) {
-    const g = { id: a(el, "id"), date: Date.parse(a(el, "idopont")), mode: a(el, "mod"), regions: list(a(el, "terulet")), states: list(a(el, "allam")),
+    const g = { duel: a(el, "parbaj") || undefined, id: a(el, "id"), date: Date.parse(a(el, "idopont")), mode: a(el, "mod"), regions: list(a(el, "terulet")), states: list(a(el, "allam")),
       diff: Number(a(el, "nehezseg")) || 1, v: num(el, "pontozas"), score: num(el, "pont"), total: num(el, "kerdesszam"),
       items: [...el.getElementsByTagName("kerdes")].map(q => ({ key: a(q, "kulcs"), name: a(q, "hely"), ok: a(q, "talalt") === "1", d: num(q, "km"), t: num(q, "mp"), pts: num(q, "pont") })) };
     if (!MODES[g.mode] || !g.regions.length || !g.regions.every(r => REGIONS[g.mode][r]) || !g.states.every(c => G.states.some(s => s.c === c)) || !Number.isFinite(g.date)) throw new Error("jatek");
@@ -79,19 +79,21 @@ const pref = {
 };
 
 /* ---------- beállítások ---------- */
-const MODES = { country: "Ország", city: "Város", state: "USA állam" };
+const MODES = { country: "Ország", city: "Város", state: "USA állam", county: "Magyar megye" };
 const REGIONS = {
   country: { eu: "Európa", as: "Ázsia", af: "Afrika", na: "Észak-Amerika", sa: "Dél-Amerika", oc: "Óceánia", world: "Egész világ" },
-  city: { eu: "Európa", na: "Észak-Amerika", sa: "Dél-Amerika", us: "USA" },
-  state: { us: "USA" }
+  city: { eu: "Európa", hu: "Magyarország", na: "Észak-Amerika", sa: "Dél-Amerika", us: "USA" },
+  state: { us: "USA" },
+  county: { hu: "Magyarország" }
 };
 const DIFF = { 1: "Könnyű", 2: "Közepes", 3: "Nehéz" };
 const BOUNDS = {
   eu: [-24, 34, 45, 71], world: [-170, -56, 190, 78], as: [26, -11, 150, 60], af: [-20, -36, 52, 38],
-  na: [-168, 7, -52, 72], sa: [-83, -56, -34, 13], oc: [110, -48, 200, 5], us: [-126, 21, -66, 50]
+  hu: [16, 45.7, 23, 48.65], na: [-168, 7, -52, 72], sa: [-83, -56, -34, 13], oc: [110, -48, 200, 5], us: [-126, 21, -66, 50]
 };
-let cfg = { mode: "country", areas: { country: ["eu"], city: ["eu"], state: ["us"] }, states: [], diff: 1, borders: true, practice: false, instant: false };
+let cfg = { mode: "country", areas: { country: ["eu"], city: ["eu"], state: ["us"], county: ["hu"] }, states: [], diff: 1, borders: true, practice: false, instant: false };
 try { Object.assign(cfg, JSON.parse(pref.get("cfg2") || "{}")); } catch {}
+cfg.areas.county = ["hu"];
 const save = () => pref.set("cfg2", JSON.stringify(cfg));
 const picked = () => cfg.areas[cfg.mode];
 const onlyUS = () => cfg.mode === "city" && picked().join() === "us";
@@ -121,6 +123,11 @@ async function menu() {
   ${cfg.mode === "city" ? check("borders", "Határvonalak") : ""}
   ${check("practice", "Elrontottak előre")}
   <button class="go" id="start" ${user ? "" : "disabled"}>${user ? "Indítás" : "Adj meg egy nevet"}</button>
+  <h2>Párbaj egy telefonon</h2>
+  ${users.length > 1 ? `<div class="row"><select id="rival">${users.filter(u => u.id !== user.id).map(u => `<option value="${u.id}">${esc(u.name)}</option>`).join("")}</select><button id="duel">Párbaj</button></div>` : `<p class="small">Ehhez két játékos kell.</p>`}
+  <h2>Több telefon</h2>
+  <div class="row"><button id="host" ${user ? "" : "disabled"}>Közös játék indítása (kód, QR)</button></div>
+  <form class="row" id="join"><input id="code" placeholder="Kapott kód" autocapitalize="characters" autocomplete="off" required><button>Csatlakozás</button></form>
   <p class="small">Natural Earth · US Census · GeoNames (CC BY 4.0)</p>`;
   m.querySelectorAll("[data-k]").forEach(b => b.onclick = () => {
     const { k, v } = b.dataset;
@@ -148,7 +155,115 @@ async function menu() {
     menu();
   };
   if ($("#stats")) $("#stats").onclick = stats;
-  $("#start").onclick = start;
+  $("#start").onclick = () => start({ settings: current(), players: [user] });
+  if ($("#duel")) $("#duel").onclick = () => start({ settings: current(), players: [user, users.find(u => u.id === $("#rival").value)] });
+  $("#host").onclick = host;
+  $("#join").onsubmit = e => { e.preventDefault(); join($("#code").value); };
+}
+
+/* ---------- közös játék kóddal ---------- */
+const ordered = (mode, areas) => Object.keys(REGIONS[mode]).filter(r => areas.includes(r));
+const current = () => ({ mode: cfg.mode, areas: ordered(cfg.mode, picked()), states: onlyUS() ? [...cfg.states].sort() : [], diff: cfg.diff, borders: cfg.borders });
+const B32 = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
+const b32 = n => { let o = ""; do { o = B32[Number(n & 31n)] + o; n >>= 5n; } while (n); return o; };
+// az ellenőrző jegyekbe az adatverzió is beleszámít: eltérő verziók nem fogadják el egymás kódját
+function checksum(body) {
+  let h = 7;
+  for (const c of `${body}|${G.cities.length}|${G.countries.length}|${G.counties.length}`) h = (h * 31 + c.charCodeAt(0)) % 1024;
+  return B32[h >> 5] + B32[h & 31];
+}
+function encode(set, seed) {
+  let n = 1n;
+  const push = (v, bits) => n = (n << BigInt(bits)) | BigInt(v);
+  const modes = Object.keys(MODES), keys = Object.keys(REGIONS[set.mode]);
+  push(modes.indexOf(set.mode), 2); push(set.areas.reduce((m, r) => m | 1 << keys.indexOf(r), 0), 8);
+  push(set.diff, 2); push(set.borders ? 1 : 0, 1); push(seed, 20);
+  for (const st of set.states) push(G.states.findIndex(s => s.c === st), 6);
+  push(set.states.length, 6);
+  const body = b32(n), all = body + checksum(body);
+  return all.match(/.{1,4}/g).join("-");
+}
+function decode(text) {
+  const all = String(text).toUpperCase().replace(/O/g, "0").replace(/[IL]/g, "1").replace(/[^0-9A-Z]/g, "");
+  const body = all.slice(0, -2);
+  if (body.length < 4 || checksum(body) !== all.slice(-2)) return null;
+  let n = [...body].reduce((v, c) => (v << 5n) | BigInt(B32.indexOf(c)), 0n);
+  const pop = bits => { const v = Number(n & ((1n << BigInt(bits)) - 1n)); n >>= BigInt(bits); return v; };
+  const states = []; let count = pop(6);
+  while (count--) states.unshift(G.states[pop(6)]?.c);
+  const seed = pop(20), borders = !!pop(1), diff = pop(2), mask = pop(8), mode = Object.keys(MODES)[pop(2)];
+  const areas = Object.keys(REGIONS[mode]).filter((r, i) => mask >> i & 1);
+  if (n !== 1n || !areas.length || !DIFF[diff] || states.includes(undefined)) return null;
+  return { settings: { mode, areas, states, diff, borders }, seed, code: all.match(/.{1,4}/g).join("-") };
+}
+function seeded(seed) {
+  return () => {
+    seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t ^= t + Math.imul(t ^ t >>> 7, 61 | t);
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+const describe = set => `${label({ ...set, regions: set.areas })}`;
+
+function host() {
+  const set = current(), seed = Math.random() * 1048576 | 0, code = encode(set, seed);
+  const url = location.href.split("#")[0] + "#j=" + code;
+  const qr = qrcode(0, "M"); qr.addData(url); qr.make();
+  $("#menu").innerHTML = `<h1>Közös játék</h1>
+  <p>${esc(describe(set))}</p>
+  <div class="qr">${qr.createSvgTag({ cellSize: 4, margin: 8, scalable: true })}</div>
+  <p class="code">${code}</p>
+  <p class="small">A többiek beolvassák a QR-kódot, vagy beírják a kódot. Amikor mindenki kész, nyomd meg a Rajtot: három sípszó jön, a harmadiknál mindenki indít.</p>
+  <button class="go" id="beep">Rajt (3 sípszó)</button><button class="wide" id="back">Vissza</button>`;
+  scrollTo(0, 0);
+  $("#back").onclick = menu;
+  $("#beep").onclick = () => {
+    $("#beep").disabled = $("#back").disabled = true;
+    countdown(() => start({ settings: set, seed, code, players: [user] }));
+  };
+}
+
+async function join(text) {
+  const d = decode(text);
+  if (!d) return alert("Ez a kód nem jó. Ellenőrizd, és nézd meg, hogy mindkét telefonon friss-e a játék.");
+  const users = await players(), m = $("#menu");
+  $("#game").hidden = true; m.hidden = false;
+  const sel = users.find(u => u.id === pref.get("user")) || users[0];
+  m.innerHTML = `<h1>Csatlakozás</h1>
+  <p>${esc(describe(d.settings))}<br><span class="small">${d.code}</span></p>
+  <h2>Ki játszik ezen a telefonon?</h2>
+  ${sel ? `<div class="row"><select id="user">${users.map(u => `<option value="${u.id}" ${u.id === sel.id ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select></div>` : ""}
+  <div class="row"><input id="name" maxlength="20" placeholder="${sel ? "vagy új név" : "Név"}"></div>
+  <p class="small">Akkor nyomd meg, amikor a játékmester telefonja harmadszor sípol.</p>
+  <button class="go" id="now">Rajt</button><button class="wide" id="back">Vissza</button>`;
+  $("#back").onclick = menu;
+  $("#now").onclick = async () => {
+    const name = clean($("#name").value).trim();
+    let u = name ? users.find(x => x.name.toLowerCase() === name.toLowerCase()) : users.find(x => x.id === $("#user")?.value);
+    if (!u) {
+      if (!name) return $("#name").focus();
+      await savePlayer(u = { id: uid(), name, created: Date.now(), games: [] });
+    }
+    pref.set("user", u.id); user = u;
+    start({ settings: d.settings, seed: d.seed, code: d.code, players: [u] });
+  };
+}
+
+let audio;
+function countdown(done) {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (Ctx) {
+    audio ||= new Ctx(); audio.resume();
+    [0, 1, 2].forEach(i => {
+      const o = audio.createOscillator(), g = audio.createGain(), at = audio.currentTime + .05 + i;
+      o.frequency.value = i === 2 ? 1320 : 880; g.gain.value = .4;
+      o.connect(g); g.connect(audio.destination); o.start(at); o.stop(at + (i === 2 ? .6 : .2));
+    });
+  }
+  const box = $("#count"); box.hidden = false;
+  [3, 2, 1].forEach((n, i) => setTimeout(() => box.textContent = n, i * 1000));
+  setTimeout(() => { box.hidden = true; done(); }, 2100);
 }
 
 /* ---------- eredmények ---------- */
@@ -255,12 +370,13 @@ function path(polys, st, off = 0) {
 }
 function buildLayers() {
   layers = [];
-  const usView = game.usView, borders = game.mode !== "city" || cfg.borders;
+  const usView = game.usView, borders = game.mode !== "city" || game.borders;
   const land = [];
-  for (const c of G.countries) if (!(usView && c.c === "US")) land.push(c.p);
+  for (const c of G.countries) if (!(usView && c.c === "US") && !(game.huView && c.c === "HU")) land.push(c.p);
   land.push(G.other);
   for (const off of insets ? [0] : [-360, 0, 360])
-    for (const p of land) layers.push({ P: path(p, null, off), fill: usView ? "#dcd9d0" : "#f4f1e8", stroke: borders || usView ? "#8a867a" : "#f4f1e8" });
+    for (const p of land) layers.push({ P: path(p, null, off), fill: usView || game.huView ? "#dcd9d0" : "#f4f1e8", stroke: borders || usView || game.huView ? "#8a867a" : "#f4f1e8" });
+  if (game.huView) layers.push(...(borders ? G.counties.map(c => c.p) : [G.huOutline]).map(p => ({ P: path(p), fill: "#f4f1e8", stroke: "#8a867a" })));
   if (usView) {
     if (insets) for (const i of Object.values(INSET)) {
       const [x0, y0, x1, y1] = i.box;
@@ -291,6 +407,12 @@ function marker(p, color) {
   ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fillStyle = color; ctx.fill();
   ctx.lineWidth = 2.5; ctx.strokeStyle = "#fff"; ctx.stroke();
 }
+function text(p, str, dy = -13) {
+  const [x, y] = toScreen(p);
+  ctx.font = "bold 15px Georgia, serif"; ctx.textAlign = "center"; ctx.lineWidth = 4;
+  ctx.strokeStyle = "#fff"; ctx.strokeText(str, x, y + dy); ctx.fillStyle = "#111"; ctx.fillText(str, x, y + dy);
+}
+const COLORS = ["#b03a2e", "#1f4e79"];
 function draw() {
   if (!game) return;
   const d = devicePixelRatio || 1;
@@ -298,22 +420,25 @@ function draw() {
   ctx.setTransform(d * view.k, 0, 0, d * view.k, d * view.x, d * view.y);
   ctx.lineJoin = "round"; ctx.lineWidth = 1 / view.k;
   for (const l of layers) { ctx.fillStyle = l.fill; ctx.fill(l.P, "evenodd"); ctx.strokeStyle = l.stroke; ctx.stroke(l.P); }
-  const t = game.done && game.queue[game.i];
-  if (t && t.shape) for (const P of t.paths) {
-    ctx.fillStyle = "#6b8f5acc"; ctx.fill(P, "evenodd"); ctx.strokeStyle = "#33502a"; ctx.lineWidth = 2 / view.k; ctx.stroke(P);
+  const shown = game.review ? game.missed : game.done ? [game.shown] : [];
+  for (const t of shown) if (t.paths) for (const P of t.paths) {
+    ctx.fillStyle = game.review ? "#d9a441aa" : "#6b8f5acc"; ctx.fill(P, "evenodd");
+    ctx.strokeStyle = "#33502a"; ctx.lineWidth = 2 / view.k; ctx.stroke(P);
   }
   ctx.setTransform(d, 0, 0, d, 0, 0);
-  if (game.done && !t.shape && game.tap) {
-    ctx.beginPath(); ctx.moveTo(...toScreen(game.tap)); ctx.lineTo(...toScreen(t.at));
-    ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.strokeStyle = "#333"; ctx.stroke(); ctx.setLineDash([]);
+  if (game.review) {
+    for (const t of game.missed) { marker(t.at, COLORS[0]); text(t.at, t.name); }
+    return;
   }
-  if (t) {
-    marker(t.at, "#33502a");
-    const [x, y] = toScreen(t.at);
-    ctx.font = "bold 15px Georgia, serif"; ctx.textAlign = "center"; ctx.lineWidth = 4;
-    ctx.strokeStyle = "#fff"; ctx.strokeText(t.name, x, y - 13); ctx.fillStyle = "#111"; ctx.fillText(t.name, x, y - 13);
-  }
-  if (game.tap) marker(game.tap, "#b03a2e");
+  if (game.done) {
+    const t = game.shown;
+    if (!t.paths) for (const g of game.guesses) {
+      ctx.beginPath(); ctx.moveTo(...toScreen(g.tap)); ctx.lineTo(...toScreen(t.at));
+      ctx.setLineDash([6, 5]); ctx.lineWidth = 2; ctx.strokeStyle = "#333"; ctx.stroke(); ctx.setLineDash([]);
+    }
+    marker(t.at, "#33502a"); text(t.at, t.name);
+    for (const g of game.guesses) { marker(g.tap, COLORS[g.who]); if (game.players.length > 1) text(g.tap, game.players[g.who].name, 24); }
+  } else if (game.tap) marker(game.tap, COLORS[game.turn || 0]);
 }
 function resize() {
   if ($("#game").hidden) return;
@@ -345,7 +470,7 @@ cv.onpointermove = e => {
   view.x += b[0] - a[0]; view.y += b[1] - a[1]; zoomAt(a[2] ? b[2] / a[2] : 1, b[0], b[1]);
 };
 cv.onpointerup = e => {
-  if (!pointers.delete(e.pointerId) || multi || moved > 8 || game.done) return;
+  if (!pointers.delete(e.pointerId) || multi || moved > 8 || game.done || game.review || game.waiting) return;
   const [x, y] = pos(e);
   game.tap = [(x - view.x) / view.k, (y - view.y) / view.k];
   if (cfg.instant) return answer();
@@ -358,22 +483,22 @@ document.querySelectorAll("#zoom button").forEach(b => b.onclick = () => {
 });
 
 /* ---------- játékmenet ---------- */
-const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const shuffle = (a, rnd = Math.random) => { for (let i = a.length - 1; i > 0; i--) { const j = rnd() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const countryName = k => (G.countries.find(c => c.c === k) || {}).n || k;
-const MINPOP = { eu: [700e3, 250e3, 0], na: [1e6, 350e3, 0], sa: [1e6, 350e3, 0], us: [400e3, 150e3, 60e3] };
+const MINPOP = { eu: [700e3, 250e3, 0], hu: [50e3, 25e3, 0], na: [1e6, 350e3, 0], sa: [1e6, 350e3, 0], us: [400e3, 150e3, 60e3] };
 
-function pool(states) {
-  if (cfg.mode === "state") return G.states.map(s => ({ key: "s:" + s.c, name: s.n, st: s.c, shape: s.p }));
-  const areas = picked();
-  if (cfg.mode === "country") return G.countries.filter(c => c.q && (areas.includes("world") || c.r.some(r => areas.includes(r))))
+function pool({ mode, areas, states, diff }) {
+  if (mode === "state") return G.states.map(s => ({ key: "s:" + s.c, name: s.n, st: s.c, shape: s.p }));
+  if (mode === "county") return G.counties.map(c => ({ key: "m:" + c.c, name: c.n, shape: c.p }));
+  if (mode === "country") return G.countries.filter(c => c.q && (areas.includes("world") || c.r.some(r => areas.includes(r))))
     .map(c => ({ key: "c:" + c.c, name: c.n, shape: c.p }));
   const found = new Map();
   for (const region of areas) {
     let list = G.cities.filter(c => c.r === region);
-    if (states.length) list = states.flatMap(st => list.filter(c => c.s === st).sort((a, b) => b.pop - a.pop).slice(0, [5, 10, 15][cfg.diff - 1]));
-    else list = list.filter(c => c.pop >= MINPOP[region][cfg.diff - 1] || (c.cap && region !== "us"));
+    if (states.length) list = states.flatMap(st => list.filter(c => c.s === st).sort((a, b) => b.pop - a.pop).slice(0, [5, 10, 15][diff - 1]));
+    else list = list.filter(c => c.pop >= MINPOP[region][diff - 1] || (c.cap && region !== "us"));
     for (const c of list) {
-      const key = `v:${c.k}:${c.s || ""}:${c.n}`;
+      const key = `v:${c.k}:${c.s || ""}:${c.o || c.n}`;
       found.set(key, { key, name: c.n, st: c.s, region, lonlat: [c.x, c.y], sub: c.s ? G.states.find(s => s.c === c.s)?.n : countryName(c.k) });
     }
   }
@@ -386,32 +511,55 @@ const elapsed = () => (performance.now() - game.t0) / 1000;
 const speed = t => .5 + .5 * Math.max(0, Math.min(1, (20 - t) / 17));
 const stopClock = () => clearInterval(clock);
 
-async function start() {
-  const states = onlyUS() ? [...cfg.states] : [];
-  let list = shuffle(pool(states));
-  if (cfg.practice) {
+async function start({ settings, players: who, seed, code }) {
+  const { mode, areas: regions, states, diff, borders } = settings;
+  const rnd = seed === undefined ? Math.random : seeded(seed);
+  let list = shuffle(pool(settings), rnd);
+  // gyakorló sorrend csak egyéni, kód nélküli körben
+  if (cfg.practice && who.length === 1 && !code) {
     const miss = {};
-    for (const g of [...user.games].sort((a, b) => a.date - b.date)) for (const i of g.items) miss[i.key] = !i.ok;
+    for (const g of [...who[0].games].sort((a, b) => a.date - b.date)) for (const i of g.items) miss[i.key] = !i.ok;
     list.sort((a, b) => !!miss[b.key] - !!miss[a.key]);
   }
-  const queue = shuffle(list.slice(0, ROUND)), regions = [...picked()];
-  const record = { id: uid(), date: Date.now(), mode: cfg.mode, regions, states, diff: cfg.diff, v: 2, score: 0, total: queue.length, items: [] };
-  game = { ...record, record, player: user, queue, i: 0, usView: regions.join() === "us" };
+  const queue = list.slice(0, ROUND);
+  if (cfg.practice && !code) shuffle(queue);
+  const date = Date.now();
+  const records = who.map((p, n) => ({ id: uid(), date, mode, regions: [...regions], states: [...states], diff, v: 2, score: 0, total: queue.length, items: [],
+    duel: who.length > 1 ? who[1 - n].name : code }));
+  game = { mode, regions, states, diff, borders, code, players: who, records, queue, total: queue.length, i: 0, missed: [],
+    usView: regions.join() === "us", huView: regions.join() === "hu" };
   insets = game.usView && !states.length;
   $("#menu").hidden = true; $("#game").hidden = false; W = 0;
   buildLayers(); resize(); ask();
 }
 
 function ask() {
-  const t = game.queue[game.i];
-  game.tap = null; game.done = false; game.t0 = performance.now();
-  $("#q").textContent = t.name;
-  $("#fb").textContent = "";
-  $("#ok").textContent = "Ez az"; $("#ok").hidden = true;
+  const n = game.players.length;
+  // párbajban felváltva kezdenek
+  game.order = n > 1 && game.i % 2 ? [1, 0] : [...Array(n).keys()];
+  game.step = 0; game.guesses = []; game.done = false;
+  turn();
+}
+function turn() {
+  game.turn = game.order[game.step]; game.tap = null;
+  $("#fb").textContent = ""; $("#ok").hidden = true;
+  if (game.players.length === 1) return begin();
+  game.waiting = true; stopClock();
+  $("#q").textContent = ""; $("#progress").textContent = `${game.i + 1}/${game.total}`;
+  $("#passname").textContent = game.players[game.turn].name; $("#pass").hidden = false;
+  fit(); draw();
+}
+function begin() {
+  game.waiting = false; $("#pass").hidden = true;
+  const t = game.queue[game.i], name = game.players.length > 1 ? game.players[game.turn].name + ": " : "";
+  game.t0 = performance.now();
+  $("#q").textContent = name + t.name;
+  $("#ok").textContent = "Ez az";
   const tick = () => $("#progress").textContent = `${game.i + 1}/${game.total} · ${Math.floor(elapsed())} mp`;
   stopClock(); tick(); clock = setInterval(tick, 250);
   draw();
 }
+$("#passgo").onclick = begin;
 
 function judge() {
   const t = game.queue[game.i], ll = unproj(...game.tap);
@@ -427,14 +575,14 @@ function judge() {
       const size = Math.max(...xs.map(s => s[0])) - Math.min(...xs.map(s => s[0]));
       if (near && size < 30) { ok = true; d = 0; }
     }
-    pts = ok ? 1000 : Math.max(0, Math.round(500 * (1 - d / 1000)));
+    pts = ok ? 1000 : Math.max(0, Math.round(500 * (1 - d / (game.mode === "county" ? 100 : 1000))));
     t.paths = [...(insets ? [0] : [-360, 0, 360])].map(o => path(t.shape, t.st, o));
     const big = t.shape.reduce((a, b) => b[0].length > a[0].length ? b : a)[0];
     const xx = big.map(v => v[0]), yy = big.map(v => v[1]);
     t.at = proj(wrap((Math.min(...xx) + Math.max(...xx)) / 2, unproj(...game.tap)[0]), (Math.min(...yy) + Math.max(...yy)) / 2, t.st);
   } else {
     d = km(ll, t.lonlat);
-    const thr = game.states.length ? (game.states.length === 1 ? 30 : 50) : { eu: 100, na: 200, sa: 200, us: 150 }[t.region];
+    const thr = game.states.length ? (game.states.length === 1 ? 30 : 50) : { eu: 100, hu: 25, na: 200, sa: 200, us: 150 }[t.region];
     ok = d <= thr;
     pts = d <= thr / 4 ? 1000 : Math.round(1000 * Math.exp(-(d - thr / 4) / (thr * 3)));
     t.at = proj(wrap(t.lonlat[0], unproj(...game.tap)[0]), t.lonlat[1], t.st);
@@ -445,30 +593,57 @@ function judge() {
 async function answer() {
   const time = Math.round(elapsed() * 10) / 10;
   stopClock();
-  const { t, ok, d, pts: base } = judge(), pts = Math.round(base * speed(time));
-  game.done = true; game.record.score += pts;
-  game.record.items.push({ key: t.key, name: t.name, ok, d, t: time, pts });
-  $("#fb").innerHTML = `<b class="${ok ? "good" : "bad"}">${ok ? "Jó" : "Mellé"}</b>${d && !(t.shape && ok) ? `, ${d} km` : ""} · ${sec(time)} · ${pts} pont${t.sub ? `<br><span class="small">${esc(t.sub)}</span>` : ""}`;
+  const { t, ok, d, pts: base } = judge(), pts = Math.round(base * speed(time)), who = game.turn;
+  game.records[who].score += pts;
+  game.records[who].items.push({ key: t.key, name: t.name, ok, d, t: time, pts });
+  game.guesses.push({ who, tap: game.tap, ok, d, time, pts });
+  if (++game.step < game.players.length) return turn();
+  game.done = true; game.shown = t;
+  if (game.guesses.some(g => !g.ok)) game.missed.push(t);
+  $("#q").textContent = t.name;
+  const duel = game.players.length > 1;
+  $("#fb").innerHTML = game.guesses.slice().sort((a, b) => a.who - b.who).map(g =>
+    `${duel ? esc(game.players[g.who].name) + ": " : ""}<b class="${g.ok ? "good" : "bad"}">${g.ok ? "Jó" : "Mellé"}</b>${g.d && !(t.shape && g.ok) ? `, ${g.d} km` : ""} · ${sec(g.time)} · ${g.pts} pont`).join("<br>")
+    + (t.sub ? `<br><span class="small">${esc(t.sub)}</span>` : "");
   $("#ok").hidden = false; $("#ok").textContent = game.i + 1 < game.total ? "Tovább" : "Vége";
   draw();
-  const p = game.player;
-  p.games = [...p.games.filter(g => g.id !== game.record.id), game.record];
-  try { await savePlayer(p); } catch { $("#fb").append(" (nem sikerült menteni)"); }
+  const g = game;
+  for (let n = 0; n < g.players.length; n++) {
+    const p = g.players[n];
+    p.games = [...p.games.filter(x => x.id !== g.records[n].id), g.records[n]];
+    try { await savePlayer(p); } catch { $("#fb").append(" (nem sikerült menteni)"); }
+  }
+}
+
+function finish() {
+  const line = r => `${r.score} pont, ${r.items.filter(i => i.ok).length}/${r.total} találat, ${sec(r.items.reduce((a, i) => a + i.t, 0))}`;
+  const [a, b] = game.records;
+  game.finished = true; game.review = true; game.done = false; game.tap = null;
+  $("#q").textContent = !b ? `${a.score} pont` : a.score === b.score ? "Döntetlen" : `Nyert: ${game.players[a.score > b.score ? 0 : 1].name}`;
+  $("#progress").textContent = game.code || "";
+  $("#fb").innerHTML = (b ? game.records.map((r, n) => `${esc(game.players[n].name)}: ${line(r)}`).join("<br>") : line(a))
+    + `<br><span class="small">${game.missed.length ? "A térképen az elrontott helyek." : "Nem volt hiba."}</span>`;
+  $("#ok").textContent = "Menü";
+  fit(); draw();
 }
 
 $("#ok").onclick = () => {
   if (game.finished) { game = null; return menu(); }
   if (!game.done) return answer();
   if (++game.i < game.total) return ask();
-  const r = game.record;
-  game.finished = true; game.i--;
-  $("#q").textContent = `${r.score} pont`;
-  $("#fb").textContent = `${r.items.filter(i => i.ok).length}/${r.total} találat, ${sec(r.items.reduce((a, i) => a + i.t, 0))}`;
-  $("#ok").textContent = "Menü";
+  finish();
 };
-$("#quit").onclick = () => { stopClock(); game = null; menu(); };
+$("#quit").onclick = () => { stopClock(); $("#pass").hidden = true; game = null; menu(); };
 
-openDB().then(d => { db = d; menu(); }).catch(() => {
+const linked = () => {
+  const m = location.hash.match(/^#j=([\w-]+)$/);
+  if (!m) return false;
+  history.replaceState(null, "", location.pathname + location.search);
+  if (!game) join(m[1]);
+  return !game;
+};
+window.onhashchange = () => db && linked();
+openDB().then(d => { db = d; if (!linked()) menu(); }).catch(() => {
   $("#menu").innerHTML = "<p>A helyi tárhely nem érhető el. Privát ablakban nem működik.</p>";
 });
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js");

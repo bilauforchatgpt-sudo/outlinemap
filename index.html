@@ -16,10 +16,13 @@
   <header><button id="quit" aria-label="Kilépés">×</button><div id="q"></div><div id="progress"></div></header>
   <div id="mapwrap"><canvas id="map"></canvas>
     <div id="zoom"><button data-z="1.6" aria-label="Nagyítás">+</button><button data-z="0.625" aria-label="Kicsinyítés">−</button><button data-z="0" aria-label="Teljes nézet">□</button></div>
+    <div id="pass" hidden><p>Add át a telefont:</p><h1 id="passname"></h1><button class="go" id="passgo">Mehet</button></div>
   </div>
   <footer><div id="fb"></div><button id="ok" class="go" hidden></button></footer>
 </section>
+<div id="count" hidden></div>
 <script src="data.js"></script>
+<script src="qrcode.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
