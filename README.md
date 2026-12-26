@@ -1,23 +1,11 @@
 # Vaktérkép
 
-Földrajzi játék böngészőben: országok, városok és USA államok megkeresése vaktérképen.
-Több játékos, helyben tárolt eredmények és statisztika. Nincs szerver, nincs telepítendő függőség.
+Országok, városok és USA államok keresése vaktérképen, böngészőben.
 
-## Feltöltés GitHubra és közzététel
-1. Hozz létre egy új repót, és töltsd fel a mappa **tartalmát** a gyökerébe.
-2. A repóban: Settings → Pages → Source: *Deploy from a branch*, ág: `main`, mappa: `/ (root)`.
-3. Pár perc múlva a játék itt érhető el: `https://<felhasználónév>.github.io/<repó>/`
+- Több játékos, mindegyik saját XML-ben (a böngésző tárhelyén), letölthető és visszatölthető.
+- Pontozás: helyesség és idő. 3 mp-en belül teljes pont, 20 mp-től a fele.
+- Az első megnyitás után internet nélkül is megy.
 
-## Telefonon
-Nyisd meg a fenti címet, majd: Android Chrome → ⋮ → *Hozzáadás a kezdőképernyőhöz*;
-iPhone Safari → Megosztás → *Főképernyőhöz adás*. Az első betöltés után internet nélkül is működik.
-Az `index.html` gépen dupla kattintással is elindul.
+Közzététel: Settings → Pages → Deploy from a branch → `main`, `/ (root)`.
 
-## Adatok
-Az eredmények a böngésző helyi adatbázisában (IndexedDB) vannak, eszközönként külön.
-A böngészőadatok törlése ezeket is törli, ezért a Statisztika oldalon van exportálás.
-
-Frissítéskor az új verzió a következő megnyitáskor jelenik meg.
-
-## Források
-Térkép: Natural Earth (world-atlas), US Census Bureau (us-atlas). Városadatok: GeoNames, CC BY 4.0.
+Adatok: Natural Earth, US Census, GeoNames (CC BY 4.0).

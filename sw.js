@@ -1,14 +1,17 @@
-// Offline működés: a fájlok a telefonon maradnak, net esetén a háttérben frissülnek.
-const CACHE = "vakterkep-v1";
+// Ha van net, friss fájlok; ha nincs vagy lassú, a tárolt példány.
+const CACHE = "vakterkep-v2";
 const FILES = ["./", "index.html", "style.css", "app.js", "data.js", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
-self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
-self.addEventListener("activate", e => e.waitUntil(clients.claim()));
+self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting())));
+self.addEventListener("activate", e => e.waitUntil(caches.keys()
+  .then(keys => Promise.all(keys.filter(k => k.startsWith("vakterkep-") && k !== CACHE).map(k => caches.delete(k))))
+  .then(() => clients.claim())));
 self.addEventListener("fetch", e => {
   if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(caches.open(CACHE).then(async c => {
     const hit = await c.match(e.request, { ignoreSearch: true });
     const net = fetch(e.request, { cache: "no-cache" }).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; });
-    if (hit) { e.waitUntil(net.catch(() => {})); return hit; }
-    return net;
+    if (!hit) return net;
+    e.waitUntil(net.catch(() => {}));
+    return Promise.race([net.then(r => r.ok ? r : hit, () => hit), new Promise(res => setTimeout(() => res(hit), 2500))]);
   }));
 });
