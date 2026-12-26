@@ -417,8 +417,17 @@ function text(p, str, dy = -13) {
   ctx.strokeStyle = "#fff"; ctx.strokeText(str, x, y + dy); ctx.fillStyle = "#111"; ctx.fillText(str, x, y + dy);
 }
 const COLORS = ["#b03a2e", "#1f4e79"];
+// csak a már felfedett kérdések számítanak, hogy párbajban ne áruljon el semmit
+function tally() {
+  const n = game.done || game.finished ? game.i + 1 : game.i, duel = game.players.length > 1;
+  $("#score").innerHTML = game.records.map((r, k) => {
+    const items = r.items.slice(0, n);
+    return `<span>${duel ? esc(game.players[k].name) + ": " : ""}<b>${items.reduce((a, i) => a + i.pts, 0)}</b> pont · ${items.filter(i => i.ok).length}/${items.length} talált</span>`;
+  }).join("");
+}
 function draw() {
   if (!game) return;
+  tally();
   const d = devicePixelRatio || 1;
   ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, W, H);
   ctx.setTransform(d * view.k, 0, 0, d * view.k, d * view.x, d * view.y);
