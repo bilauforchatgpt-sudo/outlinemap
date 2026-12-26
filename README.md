@@ -1,4 +1,4 @@
-# Vaktérkép
+# Bilau vaktérkép
 
 Országok, városok, magyar megyék és USA államok keresése vaktérképen, böngészőben.
 

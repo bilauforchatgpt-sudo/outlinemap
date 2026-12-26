@@ -111,7 +111,7 @@ async function menu() {
   const stateBox = onlyUS() ? `<details id="stbox"><summary>Államok: ${cfg.states.length ? cfg.states.length + " kiválasztva" : "mind"}</summary>
     <div class="states">${[...G.states].sort((a, b) => a.n.localeCompare(b.n, "hu")).map(s =>
       `<label><input type="checkbox" value="${s.c}" ${cfg.states.includes(s.c) ? "checked" : ""}> ${esc(s.n)}</label>`).join("")}</div></details>` : "";
-  m.innerHTML = `<h1>Vaktérkép</h1>
+  m.innerHTML = `<div class="hero"><img src="banner.svg" alt="Óriásuszkár, síző, kerékpáros és balett-táncos a hegyek előtt"><h1>Bilau<small>vaktérkép</small></h1></div>
   <h2>Játékos</h2>
   ${users.length ? `<div class="row"><select id="user">${users.map(u => `<option value="${u.id}" ${u.id === user.id ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select><button id="stats">Eredmények</button></div>` : ""}
   <form class="row" id="add"><input id="name" maxlength="20" placeholder="Név" required><button>Új játékos</button></form>
@@ -128,7 +128,7 @@ async function menu() {
   <h2>Több telefon</h2>
   <div class="row"><button id="host" ${user ? "" : "disabled"}>Közös játék indítása (kód, QR)</button></div>
   <form class="row" id="join"><input id="code" placeholder="Kapott kód" autocapitalize="characters" autocomplete="off" required><button>Csatlakozás</button></form>
-  <p class="small">Natural Earth · US Census · GeoNames (CC BY 4.0)</p>`;
+  <p class="small">Natural Earth · US Census · GeoNames (CC BY 4.0)</p><div class="foot"><img src="poodle.svg" alt=""></div>`;
   m.querySelectorAll("[data-k]").forEach(b => b.onclick = () => {
     const { k, v } = b.dataset;
     if (k === "mode") cfg.mode = v;
@@ -230,7 +230,7 @@ async function join(text) {
   const users = await players(), m = $("#menu");
   $("#game").hidden = true; m.hidden = false;
   const sel = users.find(u => u.id === pref.get("user")) || users[0];
-  m.innerHTML = `<h1>Csatlakozás</h1>
+  m.innerHTML = `<h1>Csatlakozás</h1><div class="foot"><img src="dancer.svg" alt=""></div>
   <p>${esc(describe(d.settings))}<br><span class="small">${d.code}</span></p>
   <h2>Ki játszik ezen a telefonon?</h2>
   ${sel ? `<div class="row"><select id="user">${users.map(u => `<option value="${u.id}" ${u.id === sel.id ? "selected" : ""}>${esc(u.name)}</option>`).join("")}</select></div>` : ""}
@@ -262,7 +262,7 @@ function countdown(done) {
     });
   }
   const box = $("#count"); box.hidden = false;
-  [3, 2, 1].forEach((n, i) => setTimeout(() => box.textContent = n, i * 1000));
+  [3, 2, 1].forEach((n, i) => setTimeout(() => box.querySelector("b").textContent = n, i * 1000));
   setTimeout(() => { box.hidden = true; done(); }, 2100);
 }
 
@@ -287,6 +287,7 @@ async function stats() {
   }
   const worst = Object.values(byItem).filter(x => x.miss).sort((a, b) => b.miss / b.n - a.miss / a.n || b.miss - a.miss).slice(0, 10);
   $("#menu").innerHTML = `<h1>${esc(user.name)}</h1>
+  <div class="foot"><img src="skier.svg" alt=""></div>
   <p>${games.length} játék, ${items.length} kérdés, ${pct(items.filter(i => i.ok).length, items.length)} találat${timed.length ? `, átlag ${sec(timed.reduce((a, i) => a + i.t, 0) / timed.length)}` : ""}</p>
   ${games.length ? `<h2>Összesítés</h2><table><tr><th>Játék</th><th>Kör</th><th>Találat</th><th>Csúcs</th></tr>
   ${Object.entries(byMode).map(([k, x]) => `<tr><td>${esc(k)}</td><td>${x.games}</td><td>${pct(x.ok, x.n)}</td><td>${x.best ?? "–"}</td></tr>`).join("")}</table>
@@ -375,14 +376,14 @@ function buildLayers() {
   for (const c of G.countries) if (!(usView && c.c === "US") && !(game.huView && c.c === "HU")) land.push(c.p);
   land.push(G.other);
   for (const off of insets ? [0] : [-360, 0, 360])
-    for (const p of land) layers.push({ P: path(p, null, off), fill: usView || game.huView ? "#dcd9d0" : "#f4f1e8", stroke: borders || usView || game.huView ? "#8a867a" : "#f4f1e8" });
-  if (game.huView) layers.push(...(borders ? G.counties.map(c => c.p) : [G.huOutline]).map(p => ({ P: path(p), fill: "#f4f1e8", stroke: "#8a867a" })));
+    for (const p of land) layers.push({ P: path(p, null, off), fill: usView || game.huView ? "#e9e4da" : "#fffaf2", stroke: borders || usView || game.huView ? "#6f86a8" : "#fffaf2" });
+  if (game.huView) layers.push(...(borders ? G.counties.map(c => c.p) : [G.huOutline]).map(p => ({ P: path(p), fill: "#fffaf2", stroke: "#6f86a8" })));
   if (usView) {
     if (insets) for (const i of Object.values(INSET)) {
       const [x0, y0, x1, y1] = i.box;
-      layers.push({ P: path([[[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]]), fill: "#c3d3da", stroke: "#8a867a" });
+      layers.push({ P: path([[[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]]), fill: "#bcd9e8", stroke: "#6f86a8" });
     }
-    for (const s of G.states) layers.push({ P: path(s.p, s.c), fill: "#f3efdf", stroke: borders ? "#8a867a" : "#f4f1e8" });
+    for (const s of G.states) layers.push({ P: path(s.p, s.c), fill: "#f3efdf", stroke: borders ? "#6f86a8" : "#fffaf2" });
   }
 }
 function fit() {
