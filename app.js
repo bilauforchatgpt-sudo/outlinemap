@@ -83,7 +83,7 @@ const MODES = { country: "Ország", city: "Város", ski: "Sípálya", state: "US
 const REGIONS = {
   country: { eu: "Európa", as: "Ázsia", af: "Afrika", na: "Észak-Amerika", sa: "Dél-Amerika", oc: "Óceánia", world: "Egész világ" },
   city: { eu: "Európa", hu: "Magyarország", na: "Észak-Amerika", sa: "Dél-Amerika", us: "USA" },
-  ski: { alp: "Alpok", eu: "Európa", na: "Észak-Amerika", sa: "Dél-Amerika" },
+  ski: { alp: "Alpok", eu: "Európa", na: "Észak-Amerika", sa: "Dél-Amerika", as: "Ázsia", oc: "Óceánia", af: "Afrika" },
   state: { us: "USA" },
   county: { hu: "Magyarország" }
 };
@@ -131,7 +131,7 @@ async function menu() {
   <h2>Több telefon</h2>
   <div class="row"><button id="host" ${user ? "" : "disabled"}>Közös játék indítása (kód, QR)</button></div>
   <form class="row" id="join"><input id="code" placeholder="Kapott kód" autocapitalize="characters" autocomplete="off" required><button>Csatlakozás</button></form>
-  <p class="small">Natural Earth · US Census · GeoNames (CC BY 4.0)</p><div class="foot"><img src="poodle.svg" alt=""></div>`;
+  <p class="small">Natural Earth · US Census · GeoNames (CC BY 4.0)<br>Sípályák: © OpenStreetMap közreműködők, OpenSkiMap (ODbL)</p><div class="foot"><img src="poodle.svg" alt=""></div>`;
   m.querySelectorAll("[data-k]").forEach(b => b.onclick = () => {
     const { k, v } = b.dataset;
     if (k === "mode") cfg.mode = v;
@@ -498,10 +498,16 @@ function pool({ mode, areas, states, diff }) {
     .map(c => ({ key: "c:" + c.c, name: c.n, shape: c.p }));
   const found = new Map();
   if (mode === "ski") {
-    for (const region of areas) for (const c of SKI) {
-      const key = `si:${c.k}:${c.n}`;
-      if (c.l <= diff && (region === "alp" ? c.alp : c.r === region) && !found.has(key))
-        found.set(key, { key, name: c.n, region, lonlat: [c.x, c.y], sub: new Intl.DisplayNames("hu", { type: "region" }).of(c.k) });
+    const country = new Intl.DisplayNames("hu", { type: "region" });
+    for (const region of areas) {
+      const all = SKI.filter(c => region === "alp" ? c.alp : c.r === region);
+      let list = all.filter(c => c.l <= diff);
+      // ahol kevés az ismert pálya, ott a teljes listából kérdez
+      if (list.length < ROUND) list = all;
+      for (const c of list) {
+        const key = `si:${c.k}:${c.n}`;
+        if (!found.has(key)) found.set(key, { key, name: c.n, region, lonlat: [c.x, c.y], sub: country.of(c.k) });
+      }
     }
     return [...found.values()];
   }
@@ -594,7 +600,7 @@ function judge() {
     t.at = proj(wrap((Math.min(...xx) + Math.max(...xx)) / 2, unproj(...game.tap)[0]), (Math.min(...yy) + Math.max(...yy)) / 2, t.st);
   } else {
     d = km(ll, t.lonlat);
-    const thr = game.mode === "ski" ? { alp: 25, eu: 60, na: 200, sa: 150 }[t.region] : game.states.length ? (game.states.length === 1 ? 30 : 50) : { eu: 100, hu: 25, na: 200, sa: 200, us: 150 }[t.region];
+    const thr = game.mode === "ski" ? { alp: 25, eu: 60, na: 200, sa: 150, as: 200, oc: 150, af: 200 }[t.region] : game.states.length ? (game.states.length === 1 ? 30 : 50) : { eu: 100, hu: 25, na: 200, sa: 200, us: 150 }[t.region];
     ok = d <= thr;
     pts = d <= thr / 4 ? 1000 : Math.round(1000 * Math.exp(-(d - thr / 4) / (thr * 3)));
     t.at = proj(wrap(t.lonlat[0], unproj(...game.tap)[0]), t.lonlat[1], t.st);

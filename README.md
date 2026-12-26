@@ -11,4 +11,5 @@ Országok, városok, síterepek, magyar megyék és USA államok keresése vakt�
 Közzététel: Settings → Pages → Deploy from a branch → `main`, `/ (root)`.
 
 Adatok: Natural Earth, US Census, GeoNames (CC BY 4.0).
+Sípályák: © OpenStreetMap közreműködők, OpenSkiMap (ODbL).
 QR: qrcode-generator, Kazuhiko Arase (MIT).
