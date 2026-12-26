@@ -1,6 +1,6 @@
 # Bilau vaktérkép
 
-Országok, városok, magyar megyék és USA államok keresése vaktérképen, böngészőben.
+Országok, városok, síterepek, magyar megyék és USA államok keresése vaktérképen, böngészőben.
 
 - Több játékos, mindegyik saját XML-ben (a böngésző tárhelyén), letölthető és visszatölthető.
 - Pontozás: helyesség és idő. 3 mp-en belül teljes pont, 20 mp-től a fele.

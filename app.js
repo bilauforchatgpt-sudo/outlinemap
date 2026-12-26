@@ -14,7 +14,7 @@ function toXML(p) {
   for (const g of p.games) {
     const G_ = root.appendChild(doc.createTextNode("\n  ")) && root.appendChild(doc.createElement("jatek"));
     set(G_, { id: g.id, idopont: new Date(g.date).toISOString(), mod: g.mode, parbaj: g.duel, terulet: g.regions.join(","), allam: g.states.join(","),
-      nehezseg: g.mode === "city" ? g.diff : undefined, pontozas: g.v, pont: g.score, kerdesszam: g.total });
+      nehezseg: isPoint(g.mode) ? g.diff : undefined, pontozas: g.v, pont: g.score, kerdesszam: g.total });
     for (const i of g.items) {
       G_.appendChild(doc.createTextNode("\n    "));
       set(G_.appendChild(doc.createElement("kerdes")), { kulcs: i.key, hely: i.name, talalt: i.ok ? 1 : 0, km: i.d, mp: i.t, pont: i.pts });
@@ -79,21 +79,24 @@ const pref = {
 };
 
 /* ---------- beállítások ---------- */
-const MODES = { country: "Ország", city: "Város", state: "USA állam", county: "Magyar megye" };
+const MODES = { country: "Ország", city: "Város", ski: "Sípálya", state: "USA állam", county: "Magyar megye" };
 const REGIONS = {
   country: { eu: "Európa", as: "Ázsia", af: "Afrika", na: "Észak-Amerika", sa: "Dél-Amerika", oc: "Óceánia", world: "Egész világ" },
   city: { eu: "Európa", hu: "Magyarország", na: "Észak-Amerika", sa: "Dél-Amerika", us: "USA" },
+  ski: { alp: "Alpok", eu: "Európa", na: "Észak-Amerika", sa: "Dél-Amerika" },
   state: { us: "USA" },
   county: { hu: "Magyarország" }
 };
+const isPoint = mode => mode === "city" || mode === "ski";
 const DIFF = { 1: "Könnyű", 2: "Közepes", 3: "Nehéz" };
 const BOUNDS = {
-  eu: [-24, 34, 45, 71], world: [-170, -56, 190, 78], as: [26, -11, 150, 60], af: [-20, -36, 52, 38],
+  eu: [-24, 34, 45, 71], alp: [5, 43.8, 16.5, 48.1], world: [-170, -56, 190, 78], as: [26, -11, 150, 60], af: [-20, -36, 52, 38],
   hu: [16, 45.7, 23, 48.65], na: [-168, 7, -52, 72], sa: [-83, -56, -34, 13], oc: [110, -48, 200, 5], us: [-126, 21, -66, 50]
 };
-let cfg = { mode: "country", areas: { country: ["eu"], city: ["eu"], state: ["us"], county: ["hu"] }, states: [], diff: 1, borders: true, practice: false, instant: false };
+let cfg = { mode: "country", areas: { country: ["eu"], city: ["eu"], ski: ["alp"], state: ["us"], county: ["hu"] }, states: [], diff: 1, borders: true, practice: false, instant: false };
 try { Object.assign(cfg, JSON.parse(pref.get("cfg2") || "{}")); } catch {}
 cfg.areas.county = ["hu"];
+cfg.areas.ski ||= ["alp"];
 const save = () => pref.set("cfg2", JSON.stringify(cfg));
 const picked = () => cfg.areas[cfg.mode];
 const onlyUS = () => cfg.mode === "city" && picked().join() === "us";
@@ -117,10 +120,10 @@ async function menu() {
   <form class="row" id="add"><input id="name" maxlength="20" placeholder="Név" required><button>Új játékos</button></form>
   <h2>Feladat</h2>${seg("mode", MODES, v => cfg.mode === v)}
   <h2>Terület</h2>${seg("area", REGIONS[cfg.mode], v => picked().includes(v))}${stateBox}
-  ${cfg.mode === "city" ? `<h2>Nehézség</h2>${seg("diff", DIFF, v => cfg.diff === +v)}` : ""}
+  ${isPoint(cfg.mode) ? `<h2>Nehézség</h2>${seg("diff", DIFF, v => cfg.diff === +v)}` : ""}
   <h2>Beállítások</h2>
   ${check("instant", "Koppintásra azonnal elfogadja")}
-  ${cfg.mode === "city" ? check("borders", "Határvonalak") : ""}
+  ${isPoint(cfg.mode) ? check("borders", "Határvonalak") : ""}
   ${check("practice", "Elrontottak előre")}
   <button class="go" id="start" ${user ? "" : "disabled"}>${user ? "Indítás" : "Adj meg egy nevet"}</button>
   <h2>Párbaj egy telefonon</h2>
@@ -169,14 +172,14 @@ const b32 = n => { let o = ""; do { o = B32[Number(n & 31n)] + o; n >>= 5n; } wh
 // az ellenőrző jegyekbe az adatverzió is beleszámít: eltérő verziók nem fogadják el egymás kódját
 function checksum(body) {
   let h = 7;
-  for (const c of `${body}|${G.cities.length}|${G.countries.length}|${G.counties.length}`) h = (h * 31 + c.charCodeAt(0)) % 1024;
+  for (const c of `${body}|${G.cities.length}|${G.countries.length}|${G.counties.length}|${SKI.length}`) h = (h * 31 + c.charCodeAt(0)) % 1024;
   return B32[h >> 5] + B32[h & 31];
 }
 function encode(set, seed) {
   let n = 1n;
   const push = (v, bits) => n = (n << BigInt(bits)) | BigInt(v);
   const modes = Object.keys(MODES), keys = Object.keys(REGIONS[set.mode]);
-  push(modes.indexOf(set.mode), 2); push(set.areas.reduce((m, r) => m | 1 << keys.indexOf(r), 0), 8);
+  push(modes.indexOf(set.mode), 3); push(set.areas.reduce((m, r) => m | 1 << keys.indexOf(r), 0), 8);
   push(set.diff, 2); push(set.borders ? 1 : 0, 1); push(seed, 20);
   for (const st of set.states) push(G.states.findIndex(s => s.c === st), 6);
   push(set.states.length, 6);
@@ -191,9 +194,9 @@ function decode(text) {
   const pop = bits => { const v = Number(n & ((1n << BigInt(bits)) - 1n)); n >>= BigInt(bits); return v; };
   const states = []; let count = pop(6);
   while (count--) states.unshift(G.states[pop(6)]?.c);
-  const seed = pop(20), borders = !!pop(1), diff = pop(2), mask = pop(8), mode = Object.keys(MODES)[pop(2)];
-  const areas = Object.keys(REGIONS[mode]).filter((r, i) => mask >> i & 1);
-  if (n !== 1n || !areas.length || !DIFF[diff] || states.includes(undefined)) return null;
+  const seed = pop(20), borders = !!pop(1), diff = pop(2), mask = pop(8), mode = Object.keys(MODES)[pop(3)];
+  const areas = Object.keys(REGIONS[mode] || {}).filter((r, i) => mask >> i & 1);
+  if (n !== 1n || !mode || !areas.length || !DIFF[diff] || states.includes(undefined)) return null;
   return { settings: { mode, areas, states, diff, borders }, seed, code: all.match(/.{1,4}/g).join("-") };
 }
 function seeded(seed) {
@@ -270,7 +273,7 @@ function countdown(done) {
 const areaName = g => g.states.length
   ? g.states.map(c => G.states.find(s => s.c === c).n).join(", ")
   : g.regions.map(r => REGIONS[g.mode][r]).join(", ");
-const label = g => `${MODES[g.mode]}: ${areaName(g)}${g.mode === "city" ? ` (${DIFF[g.diff].toLowerCase()})` : ""}`;
+const label = g => `${MODES[g.mode]}: ${areaName(g)}${isPoint(g.mode) ? ` (${DIFF[g.diff].toLowerCase()})` : ""}`;
 const pct = (a, b) => b ? Math.round(100 * a / b) + "%" : "–";
 const sec = t => t.toFixed(1).replace(".", ",") + " mp";
 
@@ -371,7 +374,7 @@ function path(polys, st, off = 0) {
 }
 function buildLayers() {
   layers = [];
-  const usView = game.usView, borders = game.mode !== "city" || game.borders;
+  const usView = game.usView, borders = !isPoint(game.mode) || game.borders;
   const land = [];
   for (const c of G.countries) if (!(usView && c.c === "US") && !(game.huView && c.c === "HU")) land.push(c.p);
   land.push(G.other);
@@ -494,6 +497,14 @@ function pool({ mode, areas, states, diff }) {
   if (mode === "country") return G.countries.filter(c => c.q && (areas.includes("world") || c.r.some(r => areas.includes(r))))
     .map(c => ({ key: "c:" + c.c, name: c.n, shape: c.p }));
   const found = new Map();
+  if (mode === "ski") {
+    for (const region of areas) for (const c of SKI) {
+      const key = `si:${c.k}:${c.n}`;
+      if (c.l <= diff && (region === "alp" ? c.alp : c.r === region) && !found.has(key))
+        found.set(key, { key, name: c.n, region, lonlat: [c.x, c.y], sub: new Intl.DisplayNames("hu", { type: "region" }).of(c.k) });
+    }
+    return [...found.values()];
+  }
   for (const region of areas) {
     let list = G.cities.filter(c => c.r === region);
     if (states.length) list = states.flatMap(st => list.filter(c => c.s === st).sort((a, b) => b.pop - a.pop).slice(0, [5, 10, 15][diff - 1]));
@@ -583,7 +594,7 @@ function judge() {
     t.at = proj(wrap((Math.min(...xx) + Math.max(...xx)) / 2, unproj(...game.tap)[0]), (Math.min(...yy) + Math.max(...yy)) / 2, t.st);
   } else {
     d = km(ll, t.lonlat);
-    const thr = game.states.length ? (game.states.length === 1 ? 30 : 50) : { eu: 100, hu: 25, na: 200, sa: 200, us: 150 }[t.region];
+    const thr = game.mode === "ski" ? { alp: 25, eu: 60, na: 200, sa: 150 }[t.region] : game.states.length ? (game.states.length === 1 ? 30 : 50) : { eu: 100, hu: 25, na: 200, sa: 200, us: 150 }[t.region];
     ok = d <= thr;
     pts = d <= thr / 4 ? 1000 : Math.round(1000 * Math.exp(-(d - thr / 4) / (thr * 3)));
     t.at = proj(wrap(t.lonlat[0], unproj(...game.tap)[0]), t.lonlat[1], t.st);
