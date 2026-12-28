@@ -6,6 +6,7 @@ Országok, városok, síterepek, magyar megyék és USA államok keresése vakt�
 - Pontozás: helyesség és idő. 3 mp-en belül teljes pont, 20 mp-től a fele.
 - Párbaj egy telefonon, vagy közös játék több telefonon kóddal és QR-kóddal.
 - A kör végén térképen látszanak az elrontott helyek.
+- A térképen folyók, tavak és az USA államhatárai is látszanak.
 - Az első megnyitás után internet nélkül is megy.
 
 Közzététel: Settings → Pages → Deploy from a branch → `main`, `/ (root)`.

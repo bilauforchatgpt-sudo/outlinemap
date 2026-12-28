@@ -372,6 +372,24 @@ function path(polys, st, off = 0) {
   }
   return P;
 }
+// folyók és tavak: Európában és az USA-ban a részletesebb készlet
+function waterLayers() {
+  const near = game.states.length === 0 && game.regions.every(r => ["eu", "hu", "alp"].includes(r));
+  const fine = game.usView ? WATER.u : near ? WATER.e : null;
+  const line = (P, c) => {
+    const st = insets && c.every(v => v[1] > 50 && v[0] < -129) ? "AK" : null;
+    c.forEach((v, i) => { const p = proj(v[0], v[1], st); i ? P.lineTo(p[0], p[1]) : P.moveTo(p[0], p[1]); });
+  };
+  // a betétes USA-nézetben a túlsó félteke vizei kimaradnak
+  const visible = c => !insets || c.every(v => v[0] < 0);
+  // távolról csak a nagy vizek, nagyítva a részletes készlet
+  for (const [set, lod] of fine ? [[WATER.w, "far"], [fine, "near"]] : [[WATER.w]]) for (const off of insets ? [0] : [-360, 0, 360]) {
+    const lakes = new Path2D(), rivers = new Path2D(), shift = c => off ? c.map(v => [v[0] + off, v[1]]) : c;
+    for (const c of set.l.filter(visible)) { line(lakes, shift(c)); lakes.closePath(); }
+    for (const c of set.r.filter(visible)) line(rivers, shift(c));
+    layers.push({ P: lakes, fill: SEA, stroke: RIVER, lod }, { P: rivers, stroke: RIVER, width: 1.3, lod });
+  }
+}
 function buildLayers() {
   layers = [];
   const usView = game.usView, borders = !isPoint(game.mode) || game.borders;
@@ -379,15 +397,20 @@ function buildLayers() {
   for (const c of G.countries) if (!(usView && c.c === "US") && !(game.huView && c.c === "HU")) land.push(c.p);
   land.push(G.other);
   for (const off of insets ? [0] : [-360, 0, 360])
-    for (const p of land) layers.push({ P: path(p, null, off), fill: usView || game.huView ? "#e9e4da" : "#fffaf2", stroke: borders || usView || game.huView ? "#6f86a8" : "#fffaf2" });
-  if (game.huView) layers.push(...(borders ? G.counties.map(c => c.p) : [G.huOutline]).map(p => ({ P: path(p), fill: "#fffaf2", stroke: "#6f86a8" })));
+    for (const p of land) layers.push({ P: path(p, null, off), fill: usView || game.huView ? "#e9e4da" : "#fffaf2", stroke: borders || usView || game.huView ? "#8c857a" : "#fffaf2" });
+  if (game.huView) layers.push(...(borders ? G.counties.map(c => c.p) : [G.huOutline]).map(p => ({ P: path(p), fill: "#fffaf2", stroke: "#8c857a" })));
   if (usView) {
     if (insets) for (const i of Object.values(INSET)) {
       const [x0, y0, x1, y1] = i.box;
-      layers.push({ P: path([[[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]]), fill: "#bcd9e8", stroke: "#6f86a8" });
+      layers.push({ P: path([[[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]]), fill: "#bcd9e8", stroke: "#8c857a" });
     }
-    for (const s of G.states) layers.push({ P: path(s.p, s.c), fill: "#f3efdf", stroke: borders ? "#6f86a8" : "#fffaf2" });
+    for (const s of G.states) layers.push({ P: path(s.p, s.c), fill: "#f3efdf", stroke: borders ? "#8c857a" : "#fffaf2" });
   }
+  // államhatárok
+  if (!game.huView && borders)
+    for (const off of insets ? [0] : [-360, 0, 360]) for (const st of G.states) layers.push({ P: path(st.p, usView ? st.c : null, off), stroke: BORDER });
+  // a vizek a határok fölé kerülnek, hogy a határfolyók is kéken látsszanak
+  waterLayers();
 }
 function fit() {
   let pts;
@@ -406,6 +429,7 @@ function fit() {
   view = { k: fitK, x: W / 2 - fitK * (x0 + x1) / 2, y: H / 2 - fitK * (y0 + y1) / 2 };
 }
 const toScreen = p => [p[0] * view.k + view.x, p[1] * view.k + view.y];
+const SEA = "#bcd9e8", RIVER = "#3f8fc4", BORDER = "#8c857a";
 function marker(p, color) {
   const [x, y] = toScreen(p);
   ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fillStyle = color; ctx.fill();
@@ -432,7 +456,12 @@ function draw() {
   ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, W, H);
   ctx.setTransform(d * view.k, 0, 0, d * view.k, d * view.x, d * view.y);
   ctx.lineJoin = "round"; ctx.lineWidth = 1 / view.k;
-  for (const l of layers) { ctx.fillStyle = l.fill; ctx.fill(l.P, "evenodd"); ctx.strokeStyle = l.stroke; ctx.stroke(l.P); }
+  const detail = view.k > 20 ? "near" : "far";
+  for (const l of layers) {
+    if (l.lod && l.lod !== detail) continue;
+    if (l.fill) { ctx.fillStyle = l.fill; ctx.fill(l.P, "evenodd"); }
+    ctx.lineWidth = (l.width || 1) / view.k; ctx.strokeStyle = l.stroke; ctx.stroke(l.P);
+  }
   const shown = game.review ? game.missed : game.done ? [game.shown] : [];
   for (const t of shown) if (t.paths) for (const P of t.paths) {
     ctx.fillStyle = game.review ? "#d9a441aa" : "#6b8f5acc"; ctx.fill(P, "evenodd");
